@@ -138,6 +138,15 @@ def test_fit_writes_the_model_spectrum_for_each_ranked_match(tree):
         assert finite, f"{model.name} is all NaN"
         assert 0.1 < sum(finite) / len(finite) < 10
 
+    diag_files = sorted(out_dir.glob(f"{SPECTRUM.stem}_ngsf*_diagnostics.json"))
+    assert len(diag_files) == len(models)
+    diag0 = json.loads((out_dir / f"{SPECTRUM.stem}_ngsf0_diagnostics.json").read_text())
+    assert abs(diag0["redshift_used"] - REDSHIFT) < 1e-5
+    assert "continuum" in diag0
+    assert isinstance(diag0["absorption_lines"], list)
+    assert isinstance(diag0["host_emission_lines"], list)
+    assert "summary" in diag0
+
 
 def test_fit_handles_a_spectrum_narrower_than_the_fitted_range(tree, tmp_path):
     """A spectrum that stops short of the fitted range leaves the error spectrum

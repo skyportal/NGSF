@@ -30,12 +30,12 @@ C_KM_S = 299792.458
 HC_OVER_KB_ANG_K = 1.438776877e8  # h*c / k_B in Angstrom * Kelvin
 FWHM_FACTOR = 2.0 * math.sqrt(2.0 * math.log(2.0))
 
-# Kept identical to NGSF.SF_functions.TELLURIC_BANDS so callers do not need to
-# import SF_functions (which loads parameters.json at import time).
+# Observed-frame telluric absorption bands (including O2 A/B red wings so
+# residual telluric troughs cannot mimic high-velocity SN features).
 TELLURIC_BANDS: tuple[tuple[float, float], ...] = (
-    (6860.0, 6890.0),  # O2 B
+    (6860.0, 6930.0),  # O2 B + red wing
     (7160.0, 7350.0),  # H2O
-    (7594.0, 7680.0),  # O2 A
+    (7590.0, 7700.0),  # O2 A + red wing
     (8100.0, 8400.0),  # H2O
     (8900.0, 9200.0),  # H2O
 )
@@ -634,8 +634,9 @@ def _measure_single_absorption_line(
     lam_abs0 = float(xf[min_rel])
     depth0 = float(np.clip(1.0 - y_smooth[min_rel], 0.05, 0.95))
 
-    # Width bounds in rest-frame Angstroms.
-    fwhm_min_km_s = 1500.0
+    # Width bounds in rest-frame Angstroms. Broad-lined Ic-BL features have
+    # larger minimum widths than narrow chip-gap or telluric residuals.
+    fwhm_min_km_s = 3000.0 if high_velocity else 1500.0
     fwhm_max_km_s = 32000.0 if high_velocity else 25000.0
     sig_min = max(dlam_med, rest_a * (fwhm_min_km_s / C_KM_S) / FWHM_FACTOR)
     sig_max = rest_a * (fwhm_max_km_s / C_KM_S) / FWHM_FACTOR
@@ -760,6 +761,9 @@ def _measure_single_absorption_line(
 
     # Pseudo-equivalent width from fitted Gaussian area (normalized to baseline).
     pew_a = math.sqrt(2.0 * math.pi) * (amp / max(a0, 1e-6)) * sig
+    min_pew_a = 15.0 if high_velocity else 8.0
+    if not math.isfinite(pew_a) or pew_a < min_pew_a:
+        return None
     pew_err_fit = pew_a * math.sqrt(
         (amp_err / max(amp, 1e-9)) ** 2 + (sig_err / max(sig, 1e-9)) ** 2
     )

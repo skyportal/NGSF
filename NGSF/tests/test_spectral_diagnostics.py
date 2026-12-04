@@ -325,7 +325,7 @@ def test_telluric_band_does_not_create_spurious_absorption_line():
     rng = np.random.default_rng(9)
     lam_obs = np.linspace(4000.0, 9500.0, 1100)
     flux_obs = _planck(lam_obs, 8000.0) * (1.0 + rng.normal(0.0, 0.01, size=lam_obs.shape))
-    # Inject deep fake telluric absorption inside O2 A-band (7594-7680 A).
+    # Inject deep fake telluric absorption inside O2 A-band (7590-7700 A).
     flux_obs *= 1.0 - 0.8 * np.exp(-0.5 * ((lam_obs - 7635.0) / 18.0) ** 2)
 
     diag = compute_spectral_diagnostics(
@@ -337,6 +337,31 @@ def test_telluric_band_does_not_create_spurious_absorption_line():
     )
     names = [e["line"] for e in diag["absorption_lines"]]
     assert "O I 7774" not in names
+
+
+def test_o2_b_red_wing_and_weak_chip_gap_rejected_on_ic_bl_afterglow():
+    """O2 B-band red wing (6860-6930 A obs -> ~5980 A rest at z=0.153) and weak
+    chip-gap dips (pEW < 15 A) must not produce false Si II / Fe II detections
+    on a featureless Ic-BL afterglow."""
+    rng = np.random.default_rng(31)
+    z = 0.153
+    lam_obs = np.linspace(4000.0, 9500.0, 2200)
+    flux_obs = 1e-16 * (lam_obs / 6000.0) ** (-1.25)
+    # O2 B-band red wing at 6910 A obs (~5993 A rest -> Si II 6355 @ 17,500 km/s)
+    flux_obs *= 1.0 - 0.35 * np.exp(-0.5 * ((lam_obs - 6910.0) / 12.0) ** 2)
+    # Weak narrow chip-gap dip at 4900 A rest (~Fe II 5169 @ 16,000 km/s, pEW ~ 6 A)
+    flux_obs *= 1.0 - 0.25 * np.exp(-0.5 * ((lam_obs - 4900.0 * (1.0 + z)) / 10.0) ** 2)
+    flux_obs *= 1.0 + rng.normal(0.0, 0.01, size=lam_obs.shape)
+
+    diag = compute_spectral_diagnostics(
+        lam_obs=lam_obs,
+        flux_obs=flux_obs,
+        redshift=z,
+        sn_type="Ic-BL",
+        mask_telluric=True,
+    )
+    assert diag["continuum"]["model"] == "powerlaw"
+    assert diag["absorption_lines"] == []
 
 
 def test_host_emission_lines_include_optical_and_nir():

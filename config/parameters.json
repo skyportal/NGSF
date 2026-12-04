@@ -38,6 +38,7 @@
 
     "continuum_width": 0,
     "continuum_order": 0,
+    "compute_diagnostics": 1,
 
     "epoch_high": 0,
     "epoch_low" : 0,

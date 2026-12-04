@@ -14,6 +14,7 @@ from NGSF.get_metadata import Metadata
 from NGSF.Header_Binnings import kill_header, kill_header_and_bin
 from NGSF.params import Parameters
 from NGSF.SF_functions import Alam, all_parameter_space, mask_gal_lines, remove_telluric
+from NGSF.spectral_diagnostics import compute_spectral_diagnostics
 
 try:
     configfile = os.environ["NGSFCONFIG"]
@@ -76,6 +77,8 @@ class Superfit:
             raise TypeError("This spectrum is too short to fit!")
 
         self.lamda, self.flux = self.spectrum[:, 0], self.spectrum[:, 1]
+        self.raw_lamda = self.spectrum[:, 0].copy()
+        self.raw_flux = self.spectrum[:, 1].copy()
 
         self.binned_name = os.path.join(
             parameters.save_results_path, self.name_no_extension + "_binned.ascii"
@@ -101,9 +104,10 @@ class Superfit:
         if parameters.mask_galaxy_lines == 0 and parameters.mask_telluric == 1:
             object_spec = remove_telluric(self.spectrum)
         if parameters.mask_galaxy_lines == 0 and parameters.mask_telluric == 0:
-            object_spec = self.spectrum
+            object_spec = self.spectrum.copy()
 
-        object_spec[:, 1] = object_spec[:, 1] / np.nanmedian(object_spec[:, 1])
+        self.flux_scale = float(np.nanmedian(object_spec[:, 1]))
+        object_spec[:, 1] = object_spec[:, 1] / self.flux_scale
 
         int_obj = interpolate.interp1d(
             object_spec[:, 0], object_spec[:, 1], bounds_error=False, fill_value="nan"
@@ -385,6 +389,25 @@ class Superfit:
                 np.column_stack([parameters.lam, host_nova]),
                 header="wavelength(A) model_flux",
             )
+
+            if parameters.compute_diagnostics:
+                try:
+                    host_raw = None
+                    if dd > 0 and np.isfinite(self.flux_scale) and self.flux_scale > 0:
+                        host_raw = dd * host_int(self.raw_lamda) * self.flux_scale
+                    diagnostics = compute_spectral_diagnostics(
+                        lam_obs=self.raw_lamda,
+                        flux_obs=self.raw_flux,
+                        redshift=float(z),
+                        sn_type=sn_type,
+                        host_flux_obs=host_raw,
+                        mask_telluric=bool(parameters.mask_telluric),
+                    )
+                    diag_path = self.results_name + "_ngsf" + str(j) + "_diagnostics.json"
+                    with open(diag_path, "w") as fp:
+                        json.dump(diagnostics, fp, indent=2)
+                except Exception as exc:  # noqa: BLE001 — diagnostics must never fail a fit
+                    print(f"Warning: spectral diagnostics failed for match {j}: {exc}")
 
             if parameters.show == 1:
                 plt.show()

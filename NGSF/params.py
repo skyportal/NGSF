@@ -67,6 +67,9 @@ class Parameters:
         # continuum shape itself carries typing information. Useful when the
         # redshift is what you want, not a better fit overall.
         self.continuum_order = int(data.get("continuum_order", 0))
+        # Post-fit spectroscopic diagnostics (P-Cygni kinematics, continuum
+        # decomposition, narrow host lines) written alongside each ranked fit.
+        self.compute_diagnostics = int(data.get("compute_diagnostics", 1))
 
         # Number of steps for A_v (do not change)
         self.Alam_high = data["Alam_high"]
